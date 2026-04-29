@@ -1,0 +1,63 @@
+# macOS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Local agent/tooling scratch data
+.codex/
+hardcopy*
+
+# Dependencies
+node_modules/
+server/node_modules/
+web/node_modules/
+
+# Build output
+dist/
+build/
+server/dist/
+web/dist/
+web/build/
+
+# Vite / TypeScript caches
+.vite/
+web/.vite/
+*.tsbuildinfo
+
+# Test and coverage output
+coverage/
+*.lcov
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Local environment files
+.env
+.env.*
+server/.env
+server/.env.*
+web/.env
+web/.env.*
+!.env.example
+!server/.env.example
+!web/.env.example
+
+# Local JSON persistence
+server/data/*
+!server/data/.gitkeep
+
+# Archives / local handoff artifacts
+*.tar
+*.tgz
+*.zip
+server.tar
