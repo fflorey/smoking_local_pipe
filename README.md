@@ -61,6 +61,7 @@ There is no requirement to support access from phones, remote users, or public n
   - weighted and unweighted totals
   - stage totals
   - owner-based filtering
+- CSV import preview for consolidating opportunity exports from other local users
 - Automatic JSON save after changes
 - Resume from JSON-backed state
 - Dark/light theme switch in the web client
@@ -183,6 +184,20 @@ npm start
 ```
 
 This builds the web client, builds the server, starts Express on `http://localhost:3001`, and serves the built web app from the same local server.
+
+## CSV Consolidation
+
+The opportunity board supports CSV export and import.
+
+Use this when several people work in separate local copies:
+
+1. Each person exports their opportunities as CSV.
+2. The consolidating user opens the master local app.
+3. They choose `Import CSV` on the opportunity board.
+4. The app previews new rows, duplicate candidates, and invalid rows.
+5. `Import New` imports only rows that do not match an existing opportunity.
+
+Duplicate detection is intentionally conservative: rows with the same normalized `Title` and `Customer Company` as an existing opportunity are skipped for manual review. The import does not overwrite existing opportunities.
 
 ## Working Principles
 

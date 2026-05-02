@@ -1,4 +1,4 @@
-import type { Activity, AppState, Opportunity, Stage } from "./types";
+import type { Activity, AppState, Opportunity, OpportunityImportInput, OpportunityImportPreview, Stage } from "./types";
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3001";
 
@@ -83,6 +83,20 @@ export function updateOpportunity(
 export function deleteOpportunity(id: string): Promise<{ id: string }> {
   return request<{ id: string }>(`/opportunities/${id}`, {
     method: "DELETE",
+  });
+}
+
+export function previewOpportunityImport(csv: string): Promise<OpportunityImportPreview> {
+  return request<OpportunityImportPreview>("/opportunities/import/preview", {
+    method: "POST",
+    body: JSON.stringify({ csv }),
+  });
+}
+
+export function applyOpportunityImport(rows: OpportunityImportInput[]): Promise<{ created: Opportunity[] }> {
+  return request<{ created: Opportunity[] }>("/opportunities/import/apply", {
+    method: "POST",
+    body: JSON.stringify({ rows }),
   });
 }
 

@@ -63,3 +63,40 @@ export interface AppState {
     lastSavedAt: string | null;
   };
 }
+
+export interface OpportunityImportInput {
+  title: string;
+  customerCompany: string;
+  ownerUserId: string;
+  value: number;
+  estimatedCloseDate: string;
+  currency: "EUR";
+  probability: 20 | 40 | 60 | 80 | 99;
+  stage?: string;
+  status?: "open" | "won" | "lost";
+}
+
+export interface OpportunityImportNewRow {
+  rowId: string;
+  rowNumber: number;
+  input: OpportunityImportInput;
+}
+
+export interface OpportunityImportDuplicateRow extends OpportunityImportNewRow {
+  existingOpportunityId: string;
+  existingOpportunityTitle: string;
+  existingCustomerCompany: string;
+}
+
+export interface OpportunityImportInvalidRow {
+  rowId: string;
+  rowNumber: number;
+  raw: Record<string, string>;
+  errors: string[];
+}
+
+export interface OpportunityImportPreview {
+  newRows: OpportunityImportNewRow[];
+  duplicateRows: OpportunityImportDuplicateRow[];
+  invalidRows: OpportunityImportInvalidRow[];
+}

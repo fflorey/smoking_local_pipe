@@ -1,6 +1,7 @@
-import { FormEvent, MouseEvent, useEffect, useState } from "react";
+import { FormEvent, MouseEvent, useEffect, useRef, useState } from "react";
 import {
   addActivityChecklistItem,
+  applyOpportunityImport,
   createActivity,
   createOpportunity,
   deleteActivity,
@@ -11,12 +12,13 @@ import {
   getStages,
   getState,
   moveOpportunity,
+  previewOpportunityImport,
   saveState,
   updateActivity,
   updateActivityChecklistItem,
   updateOpportunity,
 } from "./api";
-import type { Activity, AppUser, Opportunity, Stage } from "./types";
+import type { Activity, AppUser, Opportunity, OpportunityImportPreview, Stage } from "./types";
 
 type OpportunityForm = {
   title: string;
@@ -39,7 +41,7 @@ type ActivityForm = {
 type ViewMode = "opportunities" | "activities";
 type OpportunityOverlayMode = "new" | "edit";
 type ActivityOverlayMode = "new" | "edit";
-type ThemeMode = "dark" | "light";
+type ThemeMode = "blue-light" | "warm-light" | "warm-dark";
 
 function getPreferredSelectableUserId(users: AppUser[]): string {
   return users[0]?.id ?? "";
@@ -66,15 +68,43 @@ const initialActivityForm: ActivityForm = {
 const heroMarkUrl = `${import.meta.env.BASE_URL}icon_smoking_local_pipe_round.png?v=20260405-3`;
 const opportunitiesExportUrl = getOpportunitiesExportUrl();
 const themeStorageKey = "smoking-local-pipe-theme";
+const defaultThemeMode: ThemeMode = "blue-light";
+const themes: { id: ThemeMode; label: string }[] = [
+  { id: "blue-light", label: "Blue Light" },
+  { id: "warm-light", label: "Warm Light" },
+  { id: "warm-dark", label: "Warm Dark" },
+];
+
+function normalizeThemeMode(value: string | null): ThemeMode {
+  if (value === "light") {
+    return "warm-light";
+  }
+  if (value === "dark") {
+    return "warm-dark";
+  }
+  if (value === "blue-light" || value === "warm-light" || value === "warm-dark") {
+    return value;
+  }
+  return defaultThemeMode;
+}
+
+function getInitialThemeMode(): ThemeMode {
+  if (typeof window === "undefined") {
+    return defaultThemeMode;
+  }
+  return normalizeThemeMode(window.localStorage.getItem(themeStorageKey));
+}
 
 export function App() {
   const [activeView, setActiveView] = useState<ViewMode>("opportunities");
-  const [themeMode, setThemeMode] = useState<ThemeMode>("dark");
+  const [themeMode, setThemeMode] = useState<ThemeMode>(getInitialThemeMode);
   const [opportunityOverlayMode, setOpportunityOverlayMode] = useState<OpportunityOverlayMode | null>(null);
   const [activityOverlayMode, setActivityOverlayMode] = useState<ActivityOverlayMode | null>(null);
   const [editingOpportunityId, setEditingOpportunityId] = useState<string | null>(null);
   const [editingActivityId, setEditingActivityId] = useState<string | null>(null);
   const [isOverviewOpen, setIsOverviewOpen] = useState(false);
+  const [importPreview, setImportPreview] = useState<OpportunityImportPreview | null>(null);
+  const [importFileName, setImportFileName] = useState<string | null>(null);
   const [selectedOverviewOwner, setSelectedOverviewOwner] = useState<string>("all");
   const [weightedCutoffDays, setWeightedCutoffDays] = useState<number>(365);
   const [pipelineStages, setPipelineStages] = useState<Stage[]>([]);
@@ -91,16 +121,10 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const importFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     void refreshAll();
-  }, []);
-
-  useEffect(() => {
-    const storedTheme = window.localStorage.getItem(themeStorageKey);
-    if (storedTheme === "dark" || storedTheme === "light") {
-      setThemeMode(storedTheme);
-    }
   }, []);
 
   useEffect(() => {
@@ -136,7 +160,7 @@ export function App() {
   }, [users]);
 
   useEffect(() => {
-    if (!opportunityOverlayMode && !isOverviewOpen && !activityOverlayMode) {
+    if (!opportunityOverlayMode && !isOverviewOpen && !activityOverlayMode && !importPreview) {
       return;
     }
 
@@ -145,12 +169,13 @@ export function App() {
         closeOpportunityOverlay();
         setIsOverviewOpen(false);
         closeActivityOverlay();
+        closeImportPreview();
       }
     }
 
     window.addEventListener("keydown", handleWindowKeyDown);
     return () => window.removeEventListener("keydown", handleWindowKeyDown);
-  }, [opportunityOverlayMode, isOverviewOpen, activityOverlayMode, busy]);
+  }, [opportunityOverlayMode, isOverviewOpen, activityOverlayMode, importPreview, busy]);
 
   function handleRequestError(requestError: unknown) {
     setError(getErrorMessage(requestError));
@@ -201,6 +226,51 @@ export function App() {
   async function persistState() {
     const result = await saveState();
     setLastSavedAt(result.savedAt);
+  }
+
+  async function handleImportFileChange(event: FormEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    if (!file) {
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+
+    try {
+      const csv = await file.text();
+      const preview = await previewOpportunityImport(csv);
+      setImportPreview(preview);
+      setImportFileName(file.name);
+    } catch (requestError) {
+      handleRequestError(requestError);
+    } finally {
+      setBusy(false);
+      event.currentTarget.value = "";
+    }
+  }
+
+  async function handleApplyImport() {
+    if (!importPreview || importPreview.newRows.length === 0 || busy) {
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+
+    try {
+      const result = await applyOpportunityImport(importPreview.newRows.map((row) => row.input));
+      setOpportunities((current) => [...current, ...result.created]);
+      if (!selectedOpportunityId && result.created[0]) {
+        setSelectedOpportunityId(result.created[0].id);
+      }
+      await persistState();
+      closeImportPreview(true);
+    } catch (requestError) {
+      handleRequestError(requestError);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleSubmitOpportunity(event: FormEvent<HTMLFormElement>) {
@@ -508,6 +578,21 @@ export function App() {
     setIsOverviewOpen(false);
   }
 
+  function closeImportPreview(force = false) {
+    if (busy && !force) {
+      return;
+    }
+
+    setImportPreview(null);
+    setImportFileName(null);
+  }
+
+  function handleImportPreviewBackdropClick(event: MouseEvent<HTMLDivElement>) {
+    if (event.target === event.currentTarget) {
+      closeImportPreview();
+    }
+  }
+
   function handleOverviewBackdropClick(event: MouseEvent<HTMLDivElement>) {
     if (event.target === event.currentTarget) {
       closeOverviewOverlay();
@@ -626,21 +711,22 @@ export function App() {
             Activity Board
           </button>
         </div>
-        <div className="theme-toggle" role="group" aria-label="Global controls">
-          <button
-            type="button"
-            className={`view-tab ${themeMode === "light" ? "view-tab-active" : ""}`}
-            onClick={() => setThemeMode("light")}
+        <div className="theme-toggle" aria-label="Global controls">
+          <label className="theme-select-label" htmlFor="theme-select">
+            Theme
+          </label>
+          <select
+            id="theme-select"
+            className="theme-select"
+            value={themeMode}
+            onChange={(event) => setThemeMode(normalizeThemeMode(event.target.value))}
           >
-            Light
-          </button>
-          <button
-            type="button"
-            className={`view-tab ${themeMode === "dark" ? "view-tab-active" : ""}`}
-            onClick={() => setThemeMode("dark")}
-          >
-            Dark
-          </button>
+            {themes.map((theme) => (
+              <option key={theme.id} value={theme.id}>
+                {theme.label}
+              </option>
+            ))}
+          </select>
         </div>
       </nav>
 
@@ -668,6 +754,21 @@ export function App() {
                 >
                   Pipeline View
                 </button>
+                <button
+                  type="button"
+                  className="secondary-action secondary-action-inline"
+                  onClick={() => importFileInputRef.current?.click()}
+                  disabled={busy}
+                >
+                  Import CSV
+                </button>
+                <input
+                  ref={importFileInputRef}
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="visually-hidden"
+                  onChange={(event) => void handleImportFileChange(event)}
+                />
                 <a
                   className="secondary-action secondary-action-inline secondary-action-link"
                   href={opportunitiesExportUrl}
@@ -855,19 +956,20 @@ export function App() {
               </div>
             </div>
 
-            <div className="activity-grid">
-              {activityStages.map((stage) => (
-                <article key={stage.id} className="column column-activity">
-                  <div className="column-header">
-                    <h3>{stage.name}</h3>
-                    <span>{activities.filter((item) => item.status === stage.id).length}</span>
-                  </div>
+            <div className="board-scroller">
+              <div className="activity-grid">
+                {activityStages.map((stage) => (
+                  <article key={stage.id} className="column column-activity">
+                    <div className="column-header">
+                      <h3>{stage.name}</h3>
+                      <span>{activities.filter((item) => item.status === stage.id).length}</span>
+                    </div>
 
-                  <div className="column-body">
-                    {activities
-                      .filter((item) => item.status === stage.id)
-                      .map((activity) => (
-                        <div key={activity.id} className="activity-card">
+                    <div className="column-body">
+                      {activities
+                        .filter((item) => item.status === stage.id)
+                        .map((activity) => (
+                          <div key={activity.id} className="activity-card">
                           <div className="card-title-row">
                             <strong className="card-title">{activity.title}</strong>
                             <button
@@ -977,11 +1079,12 @@ export function App() {
                               ))}
                             </select>
                           </label>
-                        </div>
-                      ))}
-                  </div>
-                </article>
-              ))}
+                          </div>
+                        ))}
+                    </div>
+                  </article>
+                ))}
+              </div>
             </div>
           </section>
 
@@ -1229,6 +1332,132 @@ export function App() {
         </div>
       ) : null}
 
+      {importPreview ? (
+        <div className="overlay-backdrop" onClick={handleImportPreviewBackdropClick}>
+          <section
+            className="overlay-dialog overlay-dialog-wide"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="import-preview-title"
+          >
+            <div className="overlay-header">
+              <div>
+                <p className="panel-kicker">CSV Import</p>
+                <h2 id="import-preview-title">Import preview</h2>
+                <p className="meta import-file-name">{importFileName ?? "Selected CSV"}</p>
+              </div>
+              <button
+                type="button"
+                className="overlay-close"
+                onClick={() => closeImportPreview()}
+                aria-label="Close import preview"
+                disabled={busy}
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="import-summary">
+              <span className="meta">New: {importPreview.newRows.length}</span>
+              <span className="meta">Duplicates: {importPreview.duplicateRows.length}</span>
+              <span className="meta">Invalid: {importPreview.invalidRows.length}</span>
+            </div>
+
+            {importPreview.newRows.length > 0 ? (
+              <>
+                <h3 className="import-section-title">New opportunities</h3>
+                <table className="overlay-form-table import-table" aria-label="New opportunity import rows">
+                  <thead>
+                    <tr>
+                      <th>Row</th>
+                      <th>Title</th>
+                      <th>Customer</th>
+                      <th>Owner</th>
+                      <th>Value</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {importPreview.newRows.map((row) => (
+                      <tr key={row.rowId}>
+                        <td>{row.rowNumber}</td>
+                        <td>{row.input.title}</td>
+                        <td>{row.input.customerCompany}</td>
+                        <td>{getUserName(users, row.input.ownerUserId)}</td>
+                        <td>{currency(row.input.value, row.input.currency)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            ) : null}
+
+            {importPreview.duplicateRows.length > 0 ? (
+              <>
+                <h3 className="import-section-title">Duplicates skipped for manual review</h3>
+                <table className="overlay-form-table import-table" aria-label="Duplicate opportunity import rows">
+                  <thead>
+                    <tr>
+                      <th>Row</th>
+                      <th>Imported row</th>
+                      <th>Existing opportunity</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {importPreview.duplicateRows.map((row) => (
+                      <tr key={row.rowId}>
+                        <td>{row.rowNumber}</td>
+                        <td>{row.input.title} · {row.input.customerCompany}</td>
+                        <td>{row.existingOpportunityTitle} · {row.existingCustomerCompany}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            ) : null}
+
+            {importPreview.invalidRows.length > 0 ? (
+              <>
+                <h3 className="import-section-title">Invalid rows</h3>
+                <table className="overlay-form-table import-table" aria-label="Invalid opportunity import rows">
+                  <thead>
+                    <tr>
+                      <th>Row</th>
+                      <th>Problem</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {importPreview.invalidRows.map((row) => (
+                      <tr key={row.rowId}>
+                        <td>{row.rowNumber}</td>
+                        <td>{row.errors.join("; ")}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            ) : null}
+
+            <div className="overlay-actions">
+              <button
+                type="button"
+                className="secondary-action"
+                onClick={() => closeImportPreview()}
+                disabled={busy}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleApplyImport()}
+                disabled={busy || importPreview.newRows.length === 0}
+              >
+                Import New
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
+
       {activityOverlayMode ? (
         <div className="overlay-backdrop" onClick={handleActivityOverlayBackdropClick}>
           <section
@@ -1410,4 +1639,8 @@ function getErrorMessage(error: unknown): string {
 
 function getStageName(stages: Stage[], stageId: string): string {
   return stages.find((stage) => stage.id === stageId)?.name ?? stageId;
+}
+
+function getUserName(users: AppUser[], userId: string): string {
+  return users.find((user) => user.id === userId)?.displayName ?? userId;
 }

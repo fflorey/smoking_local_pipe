@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { previewOpportunityCsvImport } from "../domain/opportunityImport.js";
 import type { MemoryStore } from "../store/memoryStore.js";
 
 const createOpportunitySchema = z.object({
@@ -26,6 +27,14 @@ const updateOpportunitySchema = z.object({
 
 const moveOpportunitySchema = z.object({
   stage: z.string().min(1),
+});
+
+const importPreviewSchema = z.object({
+  csv: z.string().min(1),
+});
+
+const importApplySchema = z.object({
+  rows: z.array(createOpportunitySchema),
 });
 
 export function createOpportunitiesRouter(store: MemoryStore): Router {
@@ -73,6 +82,32 @@ export function createOpportunitiesRouter(store: MemoryStore): Router {
     response.setHeader("Content-Type", "text/csv; charset=utf-8");
     response.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
     response.send(`\uFEFF${csv}\n`);
+  });
+
+  router.post("/import/preview", (request, response) => {
+    const parsed = importPreviewSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({ error: parsed.error.flatten() });
+      return;
+    }
+
+    const preview = previewOpportunityCsvImport(store.getState(), parsed.data.csv);
+    response.json({ data: preview });
+  });
+
+  router.post("/import/apply", (request, response) => {
+    const parsed = importApplySchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({ error: parsed.error.flatten() });
+      return;
+    }
+
+    try {
+      const created = parsed.data.rows.map((input) => store.createOpportunity(input));
+      response.status(201).json({ data: { created } });
+    } catch (error) {
+      response.status(400).json({ error: getErrorMessage(error) });
+    }
   });
 
   router.post("/", (request, response) => {
