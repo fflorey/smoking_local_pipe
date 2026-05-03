@@ -10,6 +10,7 @@ Thumbs.db
 
 # Local agent/tooling scratch data
 .codex/
+codex.resume
 hardcopy*
 
 # Dependencies
@@ -53,6 +54,8 @@ web/.env.*
 !web/.env.example
 
 # Local JSON persistence
+data/*
+!data/.gitkeep
 server/data/*
 !server/data/.gitkeep
 

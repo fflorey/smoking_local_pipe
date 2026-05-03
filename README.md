@@ -65,6 +65,7 @@ There is no requirement to support access from phones, remote users, or public n
 - Automatic JSON save after changes
 - Resume from JSON-backed state
 - Dark/light theme switch in the web client
+- Rancher Desktop compatible container startup
 
 ## Data Model
 
@@ -184,6 +185,56 @@ npm start
 ```
 
 This builds the web client, builds the server, starts Express on `http://localhost:3001`, and serves the built web app from the same local server.
+
+## Running With Rancher Desktop
+
+Rancher Desktop can run the app as a local container without Docker Desktop.
+
+Recommended Rancher Desktop settings:
+
+- Container Engine: `dockerd (moby)`
+- Configure PATH: `Automatic`
+- Kubernetes: disabled, unless you need it for other work
+
+After applying those settings, restart your terminal and verify:
+
+```bash
+docker version
+docker compose version
+```
+
+Start the app from the repository root:
+
+```bash
+mkdir -p data
+docker compose up -d --build
+```
+
+Open:
+
+```text
+http://localhost:3001
+```
+
+The container stores the local CRM state in:
+
+```text
+./data/app-state.json
+```
+
+That directory is mounted into the container, so the state file stays on the host machine and survives container rebuilds.
+
+Stop the app:
+
+```bash
+docker compose down
+```
+
+View logs:
+
+```bash
+docker compose logs -f
+```
 
 ## CSV Consolidation
 

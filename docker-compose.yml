@@ -1,0 +1,16 @@
+services:
+  smoking-local-pipe:
+    build:
+      context: .
+    image: smoking-local-pipe:local
+    container_name: smoking-local-pipe
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: "3001"
+      STATE_FILE_PATH: /app/data/app-state.json
+      AUTOSAVE_INTERVAL_MS: "0"
+      WEB_DIST_PATH: /app/web/dist
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
